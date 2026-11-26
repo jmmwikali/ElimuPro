@@ -40,19 +40,23 @@ Safaricom** (no credentials were available). The callback endpoint does not exis
 recorded manually by staff (cash / bank / M-Pesa code).
 
 ## Technology
-React 18 (JavaScript, React Router 6, plain CSS, `react-scripts`; no Vite) · Flask 3, SQLAlchemy, Flask-Migrate, Flask-JWT-Extended, Flask-Bcrypt, Flask-CORS · PostgreSQL (SQLite is used by tests).
+React 18 (JavaScript, React Router 6, plain CSS, `react-scripts`; no Vite) · Existing backend: Flask 3, SQLAlchemy, Flask-Migrate, Flask-JWT-Extended, Flask-Bcrypt, Flask-CORS · Migration in progress: Node.js + Express serverless function and PostgreSQL (`pg`) · PostgreSQL (SQLite is used by legacy tests).
+
+> **Backend migration status:** The new Express backend currently covers health, authentication, schools and admissions. Other Flask route groups are still required. Do not switch production traffic to Express yet. See [the migration report](docs/MIGRATION_REPORT.md) and [migration inventory](docs/MIGRATION_INVENTORY.md).
 
 ## Project structure
 ```
 <repository>/
-  backend/    Flask API (app/models, routes, services, utils, config), tests/, seed.py, export_schema.py
+  backend/    Existing Flask API and regression tests (kept during migration)
+  api/        Express serverless function entry point
+  server/     Express routes, PostgreSQL access and middleware (migration in progress)
   frontend/   React app (src/pages, layouts, components, context, services, hooks, utils) + public/ (PWA files)
-  database/   schema.sql (generated from the models)
+  database/   schema.sql and initial schema snapshot for Supabase
   docs/       API.md, DATABASE.md, SETUP.md, DEPLOYMENT.md
 ```
 
 ## Prerequisites
-Python 3.10+, Node.js 18+, PostgreSQL 15+ (or Docker Desktop).
+Python 3.10+, Node.js 20+, PostgreSQL 15+ (or Docker Desktop).
 
 ## Recent platform upgrade (modules + Super Admin)
 
@@ -90,7 +94,8 @@ cd ../frontend && cp .env.example .env && npm ci && npm start   # http://localho
 ```
 
 ## Environment variables
-Backend (`backend/.env`): `SECRET_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL` (PostgreSQL), `FRONTEND_URL` (CORS origin), `JWT_ACCESS_HOURS`, `MPESA_*`.
+Legacy Flask (`backend/.env`): `SECRET_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL` (PostgreSQL), `FRONTEND_URL` (CORS origin), `JWT_ACCESS_HOURS`, `MPESA_*`.
+Express/Vercel: `SECRET_KEY` and `JWT_SECRET_KEY` (distinct random values, 32+ characters), `DATABASE_URL` (Supabase PostgreSQL TLS connection), `FRONTEND_URL` (comma-separated allowed origins), optional `JWT_ACCESS_HOURS`, and `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` for private object storage once implemented. Keep service role keys server-only.
 Frontend (`frontend/.env`): `REACT_APP_API_URL`. No `.env` file is shipped; never commit one.
 
 ## Tests
@@ -124,4 +129,4 @@ Production builds register a service worker and include a manifest and icons. Op
 "Install app" / "Add to Home screen". The service worker caches the app shell only, never API responses. Installability was not tested on a device.
 
 ## Deployment and troubleshooting
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Vercel, Supabase PostgreSQL, and container hosting guidance.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the migration-in-progress deployment notes. Vercel deployment is not ready until all endpoints and private document storage are migrated and verified.

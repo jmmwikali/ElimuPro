@@ -1,5 +1,17 @@
 -- ElimuNova PostgreSQL schema (generated from backend/app/models by export_schema.py)
 
+CREATE TABLE platform_modules (
+	id SERIAL NOT NULL,
+	code VARCHAR(40) NOT NULL,
+	name VARCHAR(120) NOT NULL,
+	description TEXT,
+	is_core BOOLEAN NOT NULL,
+	is_active BOOLEAN NOT NULL,
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (code)
+);
+
 CREATE TABLE schools (
 	id SERIAL NOT NULL,
 	name VARCHAR(200) NOT NULL,
@@ -34,6 +46,20 @@ CREATE TABLE academic_years (
 	FOREIGN KEY(school_id) REFERENCES schools (id)
 );
 CREATE INDEX ix_academic_years_school_id ON academic_years (school_id);
+
+CREATE TABLE career_paths (
+	id SERIAL NOT NULL,
+	school_id INTEGER NOT NULL,
+	title VARCHAR(200) NOT NULL,
+	description TEXT,
+	category VARCHAR(80),
+	related_subjects JSON,
+	is_active BOOLEAN NOT NULL,
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+	PRIMARY KEY (id),
+	FOREIGN KEY(school_id) REFERENCES schools (id)
+);
+CREATE INDEX ix_career_paths_school_id ON career_paths (school_id);
 
 CREATE TABLE classes (
 	id SERIAL NOT NULL,
@@ -72,6 +98,21 @@ CREATE TABLE grade_bands (
 );
 CREATE INDEX ix_grade_bands_school_id ON grade_bands (school_id);
 
+CREATE TABLE school_modules (
+	id SERIAL NOT NULL,
+	school_id INTEGER NOT NULL,
+	module_code VARCHAR(40) NOT NULL,
+	is_enabled BOOLEAN NOT NULL,
+	settings JSON,
+	enabled_at TIMESTAMP WITHOUT TIME ZONE,
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (school_id, module_code),
+	FOREIGN KEY(school_id) REFERENCES schools (id)
+);
+CREATE INDEX ix_school_modules_module_code ON school_modules (module_code);
+CREATE INDEX ix_school_modules_school_id ON school_modules (school_id);
+
 CREATE TABLE subjects (
 	id SERIAL NOT NULL,
 	school_id INTEGER NOT NULL,
@@ -100,8 +141,8 @@ CREATE TABLE users (
 	FOREIGN KEY(school_id) REFERENCES schools (id),
 	UNIQUE (email)
 );
-CREATE INDEX ix_users_role ON users (role);
 CREATE INDEX ix_users_school_id ON users (school_id);
+CREATE INDEX ix_users_role ON users (role);
 
 CREATE TABLE announcements (
 	id SERIAL NOT NULL,
@@ -159,8 +200,8 @@ CREATE TABLE audit_logs (
 	FOREIGN KEY(school_id) REFERENCES schools (id),
 	FOREIGN KEY(user_id) REFERENCES users (id)
 );
-CREATE INDEX ix_audit_logs_school_id ON audit_logs (school_id);
 CREATE INDEX ix_audit_logs_user_id ON audit_logs (user_id);
+CREATE INDEX ix_audit_logs_school_id ON audit_logs (school_id);
 
 CREATE TABLE invoices (
 	id SERIAL NOT NULL,
@@ -187,6 +228,19 @@ CREATE TABLE invoices (
 CREATE INDEX ix_invoices_status ON invoices (status);
 CREATE INDEX ix_invoices_school_id ON invoices (school_id);
 
+CREATE TABLE leadership_profiles (
+	id SERIAL NOT NULL,
+	name VARCHAR(120) NOT NULL,
+	designation VARCHAR(120) NOT NULL,
+	acknowledgement TEXT NOT NULL,
+	photo_url VARCHAR(500),
+	is_visible BOOLEAN NOT NULL,
+	updated_by INTEGER,
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+	PRIMARY KEY (id),
+	FOREIGN KEY(updated_by) REFERENCES users (id)
+);
+
 CREATE TABLE notifications (
 	id SERIAL NOT NULL,
 	user_id INTEGER NOT NULL,
@@ -200,9 +254,9 @@ CREATE TABLE notifications (
 	FOREIGN KEY(user_id) REFERENCES users (id),
 	FOREIGN KEY(school_id) REFERENCES schools (id)
 );
-CREATE INDEX ix_notifications_user_id ON notifications (user_id);
 CREATE INDEX ix_notifications_created_at ON notifications (created_at);
 CREATE INDEX ix_notifications_school_id ON notifications (school_id);
+CREATE INDEX ix_notifications_user_id ON notifications (user_id);
 
 CREATE TABLE price_components (
 	id SERIAL NOT NULL,
@@ -230,8 +284,8 @@ CREATE TABLE streams (
 	FOREIGN KEY(school_id) REFERENCES schools (id),
 	FOREIGN KEY(class_id) REFERENCES classes (id)
 );
-CREATE INDEX ix_streams_class_id ON streams (class_id);
 CREATE INDEX ix_streams_school_id ON streams (school_id);
+CREATE INDEX ix_streams_class_id ON streams (class_id);
 
 CREATE TABLE teacher_assignments (
 	id SERIAL NOT NULL,
@@ -247,8 +301,8 @@ CREATE TABLE teacher_assignments (
 	FOREIGN KEY(subject_id) REFERENCES subjects (id)
 );
 CREATE INDEX ix_teacher_assignments_school_id ON teacher_assignments (school_id);
-CREATE INDEX ix_teacher_assignments_class_id ON teacher_assignments (class_id);
 CREATE INDEX ix_teacher_assignments_teacher_id ON teacher_assignments (teacher_id);
+CREATE INDEX ix_teacher_assignments_class_id ON teacher_assignments (class_id);
 
 CREATE TABLE terms (
 	id SERIAL NOT NULL,
@@ -279,8 +333,8 @@ CREATE TABLE assessment_result_events (
 	FOREIGN KEY(school_id) REFERENCES schools (id),
 	FOREIGN KEY(actor_user_id) REFERENCES users (id)
 );
-CREATE INDEX ix_assessment_result_events_result_id ON assessment_result_events (result_id);
 CREATE INDEX ix_assessment_result_events_school_id ON assessment_result_events (school_id);
+CREATE INDEX ix_assessment_result_events_result_id ON assessment_result_events (result_id);
 
 CREATE TABLE exams (
 	id SERIAL NOT NULL,
@@ -334,8 +388,8 @@ CREATE TABLE payment_attempts (
 	UNIQUE (idempotency_key),
 	FOREIGN KEY(created_by) REFERENCES users (id)
 );
-CREATE INDEX ix_payment_attempts_invoice_id ON payment_attempts (invoice_id);
 CREATE INDEX ix_payment_attempts_school_id ON payment_attempts (school_id);
+CREATE INDEX ix_payment_attempts_invoice_id ON payment_attempts (invoice_id);
 CREATE INDEX ix_payment_attempts_status ON payment_attempts (status);
 
 CREATE TABLE price_tiers (
@@ -376,9 +430,9 @@ CREATE TABLE students (
 	FOREIGN KEY(class_id) REFERENCES classes (id),
 	FOREIGN KEY(stream_id) REFERENCES streams (id)
 );
-CREATE INDEX ix_students_class_id ON students (class_id);
-CREATE INDEX ix_students_status ON students (status);
 CREATE INDEX ix_students_school_id ON students (school_id);
+CREATE INDEX ix_students_status ON students (status);
+CREATE INDEX ix_students_class_id ON students (class_id);
 
 CREATE TABLE timetable_entries (
 	id SERIAL NOT NULL,
@@ -397,8 +451,8 @@ CREATE TABLE timetable_entries (
 	FOREIGN KEY(stream_id) REFERENCES streams (id),
 	FOREIGN KEY(subject_id) REFERENCES subjects (id)
 );
-CREATE INDEX ix_timetable_entries_class_id ON timetable_entries (class_id);
 CREATE INDEX ix_timetable_entries_school_id ON timetable_entries (school_id);
+CREATE INDEX ix_timetable_entries_class_id ON timetable_entries (class_id);
 
 CREATE TABLE exam_results (
 	id SERIAL NOT NULL,
@@ -499,6 +553,23 @@ CREATE TABLE student_applications (
 CREATE INDEX ix_student_applications_school_id ON student_applications (school_id);
 CREATE INDEX ix_student_applications_status ON student_applications (status);
 
+CREATE TABLE student_career_interests (
+	id SERIAL NOT NULL,
+	school_id INTEGER NOT NULL,
+	student_id INTEGER NOT NULL,
+	career_path_id INTEGER NOT NULL,
+	interest_level INTEGER,
+	notes TEXT,
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+	PRIMARY KEY (id),
+	FOREIGN KEY(school_id) REFERENCES schools (id),
+	FOREIGN KEY(student_id) REFERENCES students (id),
+	FOREIGN KEY(career_path_id) REFERENCES career_paths (id)
+);
+CREATE INDEX ix_student_career_interests_student_id ON student_career_interests (student_id);
+CREATE INDEX ix_student_career_interests_school_id ON student_career_interests (school_id);
+
 CREATE TABLE student_fees (
 	id SERIAL NOT NULL,
 	school_id INTEGER NOT NULL,
@@ -545,10 +616,10 @@ CREATE TABLE application_documents (
 	FOREIGN KEY(uploaded_by) REFERENCES users (id),
 	FOREIGN KEY(reviewed_by) REFERENCES users (id)
 );
-CREATE INDEX ix_application_documents_status ON application_documents (status);
-CREATE INDEX ix_application_documents_application_id ON application_documents (application_id);
-CREATE INDEX ix_application_documents_sha256 ON application_documents (sha256);
 CREATE INDEX ix_application_documents_school_id ON application_documents (school_id);
+CREATE INDEX ix_application_documents_status ON application_documents (status);
+CREATE INDEX ix_application_documents_sha256 ON application_documents (sha256);
+CREATE INDEX ix_application_documents_application_id ON application_documents (application_id);
 
 CREATE TABLE zeroq_passes (
 	id SERIAL NOT NULL,
@@ -572,10 +643,10 @@ CREATE TABLE zeroq_passes (
 	UNIQUE (token_hash),
 	FOREIGN KEY(issued_by) REFERENCES users (id)
 );
-CREATE INDEX ix_zeroq_passes_school_id ON zeroq_passes (school_id);
 CREATE INDEX ix_zeroq_passes_student_id ON zeroq_passes (student_id);
 CREATE INDEX ix_zeroq_passes_application_id ON zeroq_passes (application_id);
 CREATE INDEX ix_zeroq_passes_expires_at ON zeroq_passes (expires_at);
+CREATE INDEX ix_zeroq_passes_school_id ON zeroq_passes (school_id);
 
 CREATE TABLE document_events (
 	id SERIAL NOT NULL,
@@ -593,8 +664,8 @@ CREATE TABLE document_events (
 	FOREIGN KEY(school_id) REFERENCES schools (id),
 	FOREIGN KEY(actor_user_id) REFERENCES users (id)
 );
-CREATE INDEX ix_document_events_school_id ON document_events (school_id);
 CREATE INDEX ix_document_events_document_id ON document_events (document_id);
+CREATE INDEX ix_document_events_school_id ON document_events (school_id);
 
 CREATE TABLE zeroq_scans (
 	id SERIAL NOT NULL,
@@ -610,7 +681,7 @@ CREATE TABLE zeroq_scans (
 	FOREIGN KEY(scanned_by) REFERENCES users (id)
 );
 CREATE INDEX ix_zeroq_scans_school_id ON zeroq_scans (school_id);
-CREATE INDEX ix_zeroq_scans_scanned_at ON zeroq_scans (scanned_at);
 CREATE INDEX ix_zeroq_scans_pass_id ON zeroq_scans (pass_id);
-CREATE INDEX ix_zeroq_scans_outcome ON zeroq_scans (outcome);
 CREATE INDEX ix_zeroq_scans_scanned_by ON zeroq_scans (scanned_by);
+CREATE INDEX ix_zeroq_scans_outcome ON zeroq_scans (outcome);
+CREATE INDEX ix_zeroq_scans_scanned_at ON zeroq_scans (scanned_at);

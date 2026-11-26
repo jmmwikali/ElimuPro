@@ -1,0 +1,29 @@
+{
+  "name": "elimunova",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "start": "node api/local.js",
+    "build": "npm --prefix frontend run build",
+    "test:api": "node --test scripts/api-smoke.test.js",
+    "test:legacy": "cd backend && python -m pytest tests -q",
+    "db:verify": "node scripts/verify-database-migration.js",
+    "storage:migrate:dry": "node scripts/migrate-zeroq-storage.js",
+    "storage:migrate:apply": "node scripts/migrate-zeroq-storage.js --apply"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.57.0",
+    "bcryptjs": "^3.0.2",
+    "busboy": "^1.6.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.16.3",
+    "sharp": "^0.35.5"
+  }
+}

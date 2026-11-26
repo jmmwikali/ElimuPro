@@ -46,9 +46,11 @@ def test_production_config_requires_distinct_strong_secrets():
 
 
 def test_versioned_api_and_legacy_alias(client, student):
-    health = client.get("/api/v1/health", headers={"Origin": TestConfig.FRONTEND_URL})
+    # FRONTEND_URL accepts a comma-separated allowlist; an HTTP Origin is one origin only.
+    origin = TestConfig.CORS_ORIGINS[0]
+    health = client.get("/api/v1/health", headers={"Origin": origin})
     assert health.get_json()["data"]["status"] == "ok"
-    assert health.headers["Access-Control-Allow-Origin"] == TestConfig.FRONTEND_URL
+    assert health.headers["Access-Control-Allow-Origin"] == origin
     assert client.get("/api/v1/health/ready").status_code == 200
     assert client.get("/api/health").get_json()["data"]["status"] == "ok"
     versioned = client.get("/api/v1/students/me", headers=student)

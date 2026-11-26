@@ -235,6 +235,9 @@ def test_file_is_stored_privately_with_a_random_name(client, student, reqs, app)
     assert doc.file_url == f"private:{doc.storage_key}" and doc.file_name == "etc_passwd.pdf"
     path = docs.file_path(doc)
     assert path and path.parent == docs._root().resolve() and "static" not in str(path)
+    # Windows st_mode reports its CRT compatibility bits, not the inherited NTFS ACL.
+    if os.name == "nt":
+        pytest.skip("POSIX permission bits are not exposed by Windows st_mode")
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     assert len(doc.storage_key) == 52 and doc.storage_key.endswith(".pdf")
     assert "storage_key" not in str(d) and "private:" not in str(d)  # never exposed to the browser
