@@ -4,16 +4,28 @@ import { env } from './env.js';
 
 const { Pool } = pg;
 const databaseCa = process.env.DATABASE_SSL_CA?.replace(/\\n/g, '\n');
-export const pool = env.databaseUrl ? new Pool({
+const poolKey = Symbol.for('elimunova.postgres.pool');
+const configuredPoolMax = Number.parseInt(process.env.PG_POOL_MAX || '', 10);
+const poolMax = Number.isInteger(configuredPoolMax) && configuredPoolMax > 0
+  ? configuredPoolMax
+  : process.env.VERCEL ? 1 : 5;
+const poolOptions = {
   connectionString: env.databaseUrl,
   ssl: /supabase\.(co|com)/i.test(env.databaseUrl)
     ? { rejectUnauthorized: true, ...(databaseCa ? { ca: [...tls.rootCertificates, databaseCa] } : {}) }
     : undefined,
-  max: Number(process.env.PG_POOL_MAX || 5),
+  max: poolMax,
   idleTimeoutMillis: 10_000,
   connectionTimeoutMillis: 10_000,
   maxLifetimeSeconds: 60,
-}) : null;
+};
+export const pool = env.databaseUrl
+  ? (globalThis[poolKey] ||= new Pool(poolOptions))
+  : null;
+
+pool?.on('error', (error) => {
+  console.error('Unexpected idle PostgreSQL client error', error.code || error.name || 'unknown');
+});
 
 export async function query(text, values = []) {
   if (!pool) throw new Error('Database is not configured');

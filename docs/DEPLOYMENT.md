@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Express route groups and Vercel wiring are implemented. The new Supabase target has the 37-table schema and demo data; database TLS, Express demo login and `/auth/me` were verified, and the `zeroq-documents` bucket is private. Broader route behavior, original document transfer, provider calls and the deployed Vercel function remain unverified. Production deployment is authorized, but no source-data cutover or traffic switch has occurred. Keep the existing Flask service and AlwaysData database intact during verification.
+The Express route groups and Vercel deployment are implemented. The Supabase target has the 37-table schema and demo data; database TLS, Express demo login and `/auth/me` were verified, and the `zeroq-documents` bucket is private. Vercel logs showed the Supabase Session pooler's 15-client limit; code has been updated to limit each Vercel instance to one PostgreSQL client and batch high-fan-out reads. Change Vercel Production `DATABASE_URL` to the Supabase Transaction pooler URI on port `6543`, then verify the affected routes live. No source-data cutover or traffic switch has occurred. Keep the existing Flask service and AlwaysData database intact during verification.
 
 The current verification results and blockers are tracked in [MIGRATION_REPORT.md](./MIGRATION_REPORT.md) and [MIGRATION_INVENTORY.md](./MIGRATION_INVENTORY.md).
 
@@ -21,7 +21,7 @@ Copy `.env.example` to `.env` and set distinct development values for `SECRET_KE
 
 The local `elimupro` database and new Supabase target both contain the generated 37-table schema and demo seed data. The local database's previous development contents were backed up before reset. The Supabase target is separate from the original AlwaysData database; no original data was copied. [001_initial_schema.sql](../database/migrations/001_initial_schema.sql) is a schema creation script, not an upgrade to an existing source database. The Flask Alembic history remains authoritative for the old service.
 
-Set `DATABASE_URL` only in the Express/Vercel server environment. Use a Supabase pooler or direct connection appropriate to the runtime. The `pg` pool is bounded and verifies TLS for Supabase hosts. If the runtime does not trust the Supabase database CA by default, set `DATABASE_SSL_CA` to the contents of the downloaded `prod-ca-2021.crt`; certificate verification remains enabled. Never disable verification or put database credentials in `frontend/.env` or a `REACT_APP_*` variable.
+Set `DATABASE_URL` only in the Express/Vercel server environment. For Vercel, use Supabase **Connect → Transaction pooler** (shared pooler, port `6543`), not Session pooler (port `5432`) or the direct database connection. Vercel creates multiple serverless instances; Session pooler gives each instance a dedicated client and can hit the project's client cap. The serverless `pg` pool defaults to one client per warm Vercel instance and is reused across invocations. The code does not use named prepared statements, which the shared transaction pooler does not support. If needed, set `PG_POOL_MAX=1` explicitly in Vercel. The `pg` pool verifies TLS for Supabase hosts. If the runtime does not trust the Supabase database CA by default, set `DATABASE_SSL_CA` to the contents of the downloaded `prod-ca-2021.crt`; certificate verification remains enabled. Never disable verification or put database credentials in `frontend/.env` or a `REACT_APP_*` variable.
 
 The existing [database verification script](../scripts/verify-database-migration.js) compares the 37 application table row counts and public column metadata between `SOURCE_DATABASE_URL` and `DATABASE_URL`; it does not compare every value, index, constraint or relationship. Before any controlled data migration:
 
@@ -53,11 +53,11 @@ The script requires `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KE
 
 ## Vercel configuration
 
-Use the repository root as the Vercel project root, Node.js 20.9+, and the checked-in `vercel.json`. It builds the current CRA frontend into `frontend/build`, routes `/api/*` to `api/index.js`, and sends other paths to the SPA. Set `REACT_APP_API_URL=/api/v1` or leave it unset for same-origin API calls.
+Use the repository root as the Vercel project root, Node.js 20.9+, and the checked-in `vercel.json`. It builds the current CRA frontend into `frontend/build`, routes `/api/*` to `api/index.js`, and sends other paths to the SPA. Set `REACT_APP_API_URL=/api/v1` or leave it unset for same-origin API calls. For the database environment variable, copy the Transaction pooler URI from Supabase Connect and replace Vercel's Production `DATABASE_URL`; do not merely change the port on a different host or reuse the Session pooler URI.
 
 Server-only environment variables include `DATABASE_URL`, `DATABASE_SSL_CA` (Supabase CA certificate PEM if required by the runtime), `SECRET_KEY`, `JWT_SECRET_KEY`, `FRONTEND_URL`, and `JWT_ACCESS_HOURS`. Optional features also use `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ZEROQ_STORAGE_BUCKET`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `CYZORA_SECRET_KEY`, `CYZORA_WEBHOOK_SECRET`, `CYZORA_BASE_URL`, and the `MPESA_*` variables. Never prefix any secret with `REACT_APP_`.
 
-The operator has authorized production deployment because the application has not been publicly released. Before deploying, configure the server-only variables above in Vercel and run the deployment checks. Original source data and files remain on AlwaysData; this deployment does not copy or remove them or change the legacy service.
+The operator authorized production deployment because the application has not been publicly released. The Vercel deployment is active; database routes require the Transaction pooler environment update and post-deployment checks above. Original source data and files remain on AlwaysData; this deployment does not copy or remove them or change the legacy service.
 
 ## Integrations and known limitations
 

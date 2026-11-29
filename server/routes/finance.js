@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query, withTransaction } from '../config/database.js';
 import { ADMIN_ROLES, requireAuth } from '../middleware/authentication.js';
-import { studentStatement } from '../services/finance.js';
+import { studentStatement, studentStatements } from '../services/finance.js';
 import { mpesaConfigured, startMpesaStk } from '../services/mpesa.js';
 import { err, ok } from '../utils/responses.js';
 
@@ -70,11 +70,12 @@ financeRouter.get('/fees/balances', requireAuth(...financeRoles), async (req, re
     const rows = await query(`SELECT s.id,s.first_name,s.middle_name,s.last_name,s.admission_number,c.name AS class
       FROM students s LEFT JOIN classes c ON c.id=s.class_id WHERE ${filter} ORDER BY s.first_name LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
     [...values, perPage, offset]);
-    const data = await Promise.all(rows.rows.map(async (s) => {
-      const statement = await studentStatement(req.user.school_id, s.id);
+    const statements = await studentStatements(req.user.school_id, rows.rows.map((s) => s.id));
+    const data = rows.rows.map((s) => {
+      const statement = statements.get(s.id);
       return { student_id: s.id, name: [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' '),
         admission_number: s.admission_number, class: s.class, due: statement.total_due, paid: statement.total_paid, balance: statement.balance };
-    }));
+    });
     return ok(res, data, 200, undefined, { page, per_page: perPage, total: count.rows[0].total, pages: Math.ceil(count.rows[0].total / perPage) });
   } catch (error) { return next(error); }
 });

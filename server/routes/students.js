@@ -29,24 +29,34 @@ async function guardiansFor(studentId) {
   return r.rows.map((g) => ({ id: g.id, full_name: g.full_name, relationship: g.relationship_type, phone: g.phone,
     email: g.email, is_emergency_contact: g.is_emergency_contact, has_account: g.user_id !== null }));
 }
+async function guardiansForMany(studentIds) {
+  if (!studentIds.length) return new Map();
+  const r = await query(`SELECT student_id,id,full_name,relationship_type,phone,email,is_emergency_contact,user_id
+    FROM guardians WHERE student_id=ANY($1::int[]) ORDER BY student_id,id`, [studentIds]);
+  const grouped = new Map(studentIds.map((id) => [id, []]));
+  for (const g of r.rows) grouped.get(g.student_id)?.push({ id: g.id, full_name: g.full_name, relationship: g.relationship_type,
+    phone: g.phone, email: g.email, is_emergency_contact: g.is_emergency_contact, has_account: g.user_id !== null });
+  return grouped;
+}
 export async function studentResults(s) {
   const r = await query(`SELECT er.exam_id,e.name AS exam,e.max_score,t.name AS term,ay.name AS year,sub.name AS subject,
     er.marks,er.remark FROM exam_results er JOIN exams e ON e.id=er.exam_id JOIN terms t ON t.id=e.term_id
     JOIN academic_years ay ON ay.id=t.academic_year_id JOIN subjects sub ON sub.id=er.subject_id
     WHERE er.school_id=$1 AND er.student_id=$2 ORDER BY er.exam_id DESC`, [s.school_id,s.id]);
   const exams = new Map();
+  const bands = (await query('SELECT grade,remark,min_mark FROM grade_bands WHERE school_id=$1 ORDER BY min_mark DESC', [s.school_id])).rows;
+  const gradeFor = (mark) => bands.find((band) => Number(band.min_mark) <= mark) || { grade: null, remark: null };
   for (const row of r.rows) {
     const e = exams.get(row.exam_id) || { exam_id: row.exam_id, exam: row.exam, term: row.term, year: row.year, subjects: [] };
     const marks = Number(row.marks), max = Number(row.max_score), percentage = marks / max * 100;
-    const grade = await query('SELECT grade,remark FROM grade_bands WHERE school_id=$1 AND min_mark <= $2 ORDER BY min_mark DESC LIMIT 1', [s.school_id, percentage]);
-    e.subjects.push({ subject: row.subject, marks, max, grade: grade.rows[0]?.grade ?? null, remark: row.remark || grade.rows[0]?.remark || null });
+    const grade = gradeFor(percentage);
+    e.subjects.push({ subject: row.subject, marks, max, grade: grade.grade ?? null, remark: row.remark || grade.remark || null });
     exams.set(row.exam_id, e);
   }
-  return Promise.all([...exams.values()].map(async (e) => {
+  return [...exams.values()].map((e) => {
     const pct = e.subjects.map((x) => x.marks / x.max * 100), mean = pct.reduce((a,b) => a+b,0) / pct.length;
-    const grade=await query('SELECT grade FROM grade_bands WHERE school_id=$1 AND min_mark <= $2 ORDER BY min_mark DESC LIMIT 1',[s.school_id,mean]);
-    return { ...e, mean: Math.round(mean * 10) / 10, total: e.subjects.reduce((n,x) => n+x.marks,0), mean_grade: grade.rows[0]?.grade ?? null };
-  }));
+    return { ...e, mean: Math.round(mean * 10) / 10, total: e.subjects.reduce((n,x) => n+x.marks,0), mean_grade: gradeFor(mean).grade ?? null };
+  });
 }
 export async function studentTimetable(s) {
   const r = await query(`SELECT te.id,te.day_of_week,te.start_time,te.end_time,te.title,te.teacher_name,sub.name AS subject
@@ -104,7 +114,8 @@ studentsRouter.get('/students', requireAuth(...staffRoles), async(req,res,next)=
     for(const [key,col] of [['class_id','s.class_id'],['status','s.status']]) if(req.query[key]){values.push(req.query[key]);where.push(`${col}=$${values.length}`);}
     if(req.query.q){values.push(`%${String(req.query.q).trim()}%`);where.push(`(s.first_name ILIKE $${values.length} OR s.last_name ILIKE $${values.length} OR s.admission_number ILIKE $${values.length})`);}
     const filter=where.join(' AND '),[count,rows]=await Promise.all([query(`SELECT COUNT(*)::int total FROM students s WHERE ${filter}`,values),query(`SELECT s.*,c.name class_name,st.name stream_name FROM students s LEFT JOIN classes c ON c.id=s.class_id LEFT JOIN streams st ON st.id=s.stream_id WHERE ${filter} ORDER BY s.first_name,s.last_name LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,perPage,offset])]);
-    const data=await Promise.all(rows.rows.map(async(s)=>studentJson(s,await guardiansFor(s.id))));return ok(res,data,200,undefined,{page,per_page:perPage,total:count.rows[0].total,pages:Math.ceil(count.rows[0].total/perPage)});}
+    const guardians=await guardiansForMany(rows.rows.map((s)=>s.id));
+    const data=rows.rows.map((s)=>studentJson(s,guardians.get(s.id)||[]));return ok(res,data,200,undefined,{page,per_page:perPage,total:count.rows[0].total,pages:Math.ceil(count.rows[0].total/perPage)});}
   catch(e){return next(e);}
 });
 studentsRouter.get('/students/:student_id', requireAuth(...staffRoles), async(req,res,next)=>{

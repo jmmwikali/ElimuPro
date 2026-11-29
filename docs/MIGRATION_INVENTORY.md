@@ -1,14 +1,14 @@
 # ElimuNova backend migration inventory
 
-Source audit baseline: 2026-11-20. Migration status updated: 2026-11-26. The source Flask inventory remains the baseline; this table records Express implementation and verification separately.
+Source audit baseline: 2026-11-20. Migration status updated: 2026-11-29. The source Flask inventory remains the baseline; this table records Express implementation and verification separately.
 
 ## Current migration status
 
 - **Code implemented:** all route groups listed below now have Express route handlers, including school scoped auth/role checks, request validation and PostgreSQL query paths. This is based on source-to-source review; not every query has been exercised against PostgreSQL.
-- **Tested:** the seven-case Express API smoke suite passes 7/7 checks; the React production build exits 0 with warnings recorded in the report; and the Flask regression suite passes 243 tests with one Windows-specific mode assertion skipped. A new Supabase target has the 37-table schema and demo seed; database connectivity, private bucket configuration, Express demo login, and `/auth/me` were verified.
-- **Pending:** PostgreSQL-backed route/authorization/transaction coverage beyond login and identity, ZeroQ file transfer, Vercel production function/browser verification, provider sandbox tests, source-data reconciliation, and any later data cutover.
-- **Blocked by configuration:** no `SOURCE_DATABASE_URL` or source backup was supplied; Daraja/Cyzora/Gemini credentials are not configured. Supabase destination credentials are configured locally, but Vercel production environment variables are not yet set.
-- **Production state:** Flask and the original AlwaysData database remain intact. The new Supabase project has schema/demo data only. No original production data or documents were copied, no traffic was switched, and deployment has not yet run.
+- **Tested:** the seven-case Express API smoke suite passes 7/7 checks; the CI-mode React production build compiles with third-party ZXing source-map warnings; and the Flask regression suite previously passed 243 tests with one Windows-specific mode assertion skipped. Recent SQL integration checks against the configured development Supabase database verified the batched fee statements against direct totals and exercised the student, guardian, and invoice-list queries.
+- **Pending:** PostgreSQL-backed route/authorization/transaction coverage beyond the tested database queries, ZeroQ file transfer, Vercel post-fix browser verification, provider sandbox tests, source-data reconciliation, and any later data cutover.
+- **Blocked by configuration:** Vercel logs report Supabase `EMAXCONNSESSION` with a session-mode pooler client limit of 15. Replace Production `DATABASE_URL` with the Supabase shared Transaction pooler URI (port `6543`) and redeploy. No `SOURCE_DATABASE_URL` or source backup was supplied; Daraja/Cyzora/Gemini credentials are not configured.
+- **Production state:** the Vercel deployment is receiving traffic but some database-backed pages return errors due to the connection-pool configuration. The code now limits each Vercel instance to one pooled client and batches high-fan-out dashboard queries. Flask and the original AlwaysData database remain intact. The new Supabase project has schema/demo data only; no original production data or documents were copied.
 
 ## Current architecture and application flow
 
@@ -19,7 +19,7 @@ Source audit baseline: 2026-11-20. Migration status updated: 2026-11-26. The sou
 - Student signup creates a user and draft admission application. Staff approval creates an enrolled student. Teacher assignments constrain teacher class/subject access. Parent access is through guardian links.
 - The Flask ZeroQ source stores documents on its local filesystem (`ZEROQ_UPLOAD_DIR`). Express uses a verified private Supabase Storage bucket, streams authorized retrievals, and provides a dry-run-first checksum-verifying transfer script. No source documents have been copied or deleted; transfer awaits verified source-file access.
 - Integrations include Gemini Apex AI, Cyzora invoice checkout/webhooks and Daraja M-Pesa STK Push. Email/SMS and background jobs are not configured. Existing documentation says Daraja is untested and its callback is absent; Cyzora is implemented in billing and requires credentials.
-- The root Vercel configuration routes `/api/*` to the Express function and other paths to the React SPA. Production deployment is authorized by the operator but has not yet been verified.
+- The root Vercel configuration routes `/api/*` to the Express function and other paths to the React SPA. Production has been deployed; the operator-provided logs show database connection failures until the Supabase Transaction pooler URI is configured.
 
 ## Existing endpoint inventory
 
@@ -62,13 +62,15 @@ The baseline table/column types, nullability, defaults, unique constraints, inde
 - [x] Add a dry-run-first existing-file transfer script that verifies source and destination size/SHA-256 and never deletes originals.
 - [x] Implement modules, leadership, CareerGPS, pricing/tier audit, invoices/Cyzora and Apex/Gemini integrations.
 - [x] Implement Daraja STK initiation and preserve its configured/unconfigured behavior; the existing Flask app has no STK callback route and the migration has not invented one.
-- [x] Add bounded PostgreSQL pooling, Supabase TLS settings, schema snapshot and row-count/column reconciliation tooling.
+- [x] Add bounded PostgreSQL pooling (one client per Vercel instance by default), Supabase TLS settings, schema snapshot and row-count/column reconciliation tooling.
+- [x] Batch student guardians, paginated fee statements and invoice/payment-attempt reads to avoid per-row query bursts.
 - [x] Route Vercel `/api/*` to Express while keeping SPA paths on `index.html`.
 - [x] Keep the Flask implementation and AlwaysData/source database intact; no cutover or production data changes were made.
-- [x] Run the 7-case Express smoke suite, JavaScript syntax checks, the React production build, and the full Flask regression suite (243 passed, 1 skipped).
+- [x] Run the 7-case Express smoke suite, syntax checks for 31 JavaScript files, the CI-mode React production build, read-only database checks for five school-admin routes and batched fee totals, and the full Flask regression suite (243 passed, 1 skipped).
 - [x] Update the root production dependency tree to zero npm audit findings; classify remaining frontend CRA toolchain advisories in [MIGRATION_REPORT.md](./MIGRATION_REPORT.md).
-- [ ] Expand PostgreSQL-backed route/transaction tests; inventory and transfer original ZeroQ files; execute source-data reconciliation; verify provider integrations and Vercel deployment.
+- [ ] Switch Vercel Production `DATABASE_URL` from Supabase Session pooler to the Transaction pooler (`6543`); verify production route responses and dashboard workflows after redeployment.
+- [ ] Expand PostgreSQL-backed route/transaction tests; inventory and transfer original ZeroQ files; execute source-data reconciliation; verify provider integrations.
 
 ## Audit limitations
 
-This is a source-code audit plus limited tests against a new Supabase target seeded only with demo data. No original AlwaysData database connection/backup, Vercel production environment configuration, provider credentials, or deployed browser workflow was available. Therefore this inventory does not claim source-data migration, full route parity testing, or deployment verification.
+This is a source-code audit plus selected read-only tests against the Supabase development target. No original AlwaysData database connection/backup or provider credentials were available. The Vercel deployment is live, but browser verification after the Transaction pooler change remains pending. Therefore this inventory does not claim source-data migration, full route parity testing, or complete deployment verification.
