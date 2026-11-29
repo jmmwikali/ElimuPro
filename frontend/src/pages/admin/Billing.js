@@ -68,6 +68,7 @@ export default function Billing() {
   const { data, meta, loading, error, reload } = useFetch(`/billing/invoices?page=${page}`);
   const [paying, setPaying] = useState(null);
   const [note, setNote] = useState({});
+  const invoices = Array.isArray(data) ? data.filter((invoice) => invoice && typeof invoice === 'object') : [];
   const check = async (inv) => {
     setNote({});
     try { await api.post(`/billing/invoices/${inv.id}/refresh`); reload(); } catch (e) { setNote({ type: 'error', text: e.message }); }
@@ -79,8 +80,8 @@ export default function Billing() {
       <h1>Billing</h1>
       <p className="muted">Invoices from {BRAND.name} for the components your school uses. Pay by M-Pesa; the invoice shows as paid once M-Pesa confirms it. This is separate from the school fees you collect from parents.</p>
       <Alert type={note.type}>{note.text}</Alert>
-      {data.length === 0 ? <div className="card"><Empty title="No invoices yet" /></div> : (
-        <><div className="list">{data.map((inv) => (
+      {invoices.length === 0 ? <div className="card"><Empty title="No invoices yet" /></div> : (
+        <><div className="list">{invoices.map((inv) => (
           <div key={inv.id} className="list-row">
             <div className="grow"><b>{inv.description}</b><div className="small muted">{inv.number} · issued {fmtDate(inv.created_at)}{inv.quantity > 1 ? ` · ${inv.quantity} × ${money(inv.unit_price)}` : ''}</div></div>
             <div className="right"><b>{money(inv.amount)}</b><div><span className={`badge ${TONE[inv.status] || ''}`}>{inv.status}</span></div></div>
